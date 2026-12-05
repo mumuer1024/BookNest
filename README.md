@@ -1,101 +1,70 @@
-# BookNest
+<h1><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/booknest-wordmark-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/booknest-wordmark-light.svg">
+  <img src="docs/images/booknest-wordmark-light.svg" width="220" height="56" alt="BookNest">
+</picture></h1>
 
-[English](README.en.md) · [设计规范](DESIGN.md) · [技术架构](docs/architecture.md) · [容器部署指南](docs/docker.md) · [安全策略](SECURITY.md) · [更新日志](CHANGELOG.md)
+BookNest 是一款自托管电子书工具。你可以在浏览器里查找书籍、查看详情、管理下载，并把文件保存到自己的目录。它是独立的非官方项目，通过 `heartleo/zlib` 连接 Z-Library。
 
-BookNest 是一款轻量、自托管、具有现代 Web UI 的私人电子书检索与下载管理工具，基于开源项目 [`heartleo/zlib`](https://github.com/heartleo/zlib) 提供的能力构建。
-
-> **独立定位与合规声明**  
-> - BookNest 为独立第三方开源工具，**并非 Z-Library 官方客户端**。  
-> - 本项目仅用于个人学习、研究与管理您**有权获取和下载**的电子书资源。使用者应自觉遵守所在地区法律法规及相关服务条款，切勿用于公共下载服务、商业运营或任何规避访问限制的行为。
-
----
+[English](README.en.md) · [快速部署](#快速部署) · [发行版本](https://github.com/mumuer1024/BookNest/releases)
 
 ## 界面预览
 
-![BookNest Discover](docs/images/discover.png)
+![BookNest 发现页，上方是搜索和筛选，下方是书架网格](docs/images/discover.png)
 
-![BookNest Downloads](docs/images/downloads.png)
+*BookNest 发现页。本页截图均使用示例数据。*
 
----
+## 快速部署
 
-## 核心功能（v0.1.0）
+准备一台支持 Docker Compose 的 Linux x86-64 主机（`linux/amd64`）。公开镜像支持匿名拉取。从同一个[发行版本](https://github.com/mumuer1024/BookNest/releases/tag/v0.1.0)下载以下文件，放进一个新目录。
 
-- **图书检索与浏览**：按书名、作者、ISBN 检索，支持格式（EPUB / PDF / MOBI / AZW3）、语言、出版年份、精确匹配与排序筛选；提供个性推荐、热门图书、收藏夹及「书架网格 / 紧凑列表」双视图模式。
-- **书籍详情与封面代理**：通过 MCP `get_book` 获取 ISBN、版次、页数、分类与完整简介；封面图片经后端代理缓存并保持原始比例，缺失或加载失败时自动回退至排版式缺省封面。
-- **下载中心与本地书库**：支持并发队列、SSE 实时进度、取消与重试、同名文件策略（自动重命名 / 跳过 / 覆盖），并将应用下载任务、本地已下载文件与上游账户历史清晰分离。
-- **账户与网络设置**：支持 Netscape `cookies.txt` 导入（推荐）与邮箱密码登录、会话失效检测、每日配额展示、`ZLIB_PROXY` 代理配置及 `zlib doctor` 镜像可达性检测。
-- **双语与主题**：默认简体中文，支持一键切换英文；支持日间与夜间主题。
-- **私人访问保护**：内置单用户访问密码（`scrypt` 哈希 + HttpOnly HMAC 会话 Cookie），默认仅绑定 `127.0.0.1`。
+- [compose.prod.yaml](https://github.com/mumuer1024/BookNest/releases/download/v0.1.0/compose.prod.yaml)
+- [default.env.example](https://github.com/mumuer1024/BookNest/releases/download/v0.1.0/default.env.example)
 
----
+在该目录运行：
 
-## Docker Compose 快速部署（无需克隆源码）
-
-以下方式适用于任意支持 Docker Compose 的 `linux/amd64` 主机（公开 GHCR 镜像**无需 GitHub 账户或 PAT** 即可直接拉取）：
-
-### 1. 准备编排文件与目录
-```bash
-mkdir -p booknest && cd booknest
-curl -fsSLO https://raw.githubusercontent.com/mumuer1024/BookNest/main/compose.prod.yaml
-curl -fsSL https://raw.githubusercontent.com/mumuer1024/BookNest/main/.env.example -o .env
-
-# 容器内以非 root 用户（UID/GID 1001）运行
-mkdir -p ./data/{app,zlib-home/.config/zlib,downloads/.staging,cache/covers}
-chown -R 1001:1001 ./data
-```
-
-### 2. 配置目录与网络参数（`.env`）
-```dotenv
-GHCR_OWNER=mumuer1024
-BOOKNEST_VERSION=0.1.0
-BOOKNEST_BIND_HOST=127.0.0.1   # 局域网/私有网络访问可改为 0.0.0.0 或内网 IP
-BOOKNEST_PORT=3000
-BOOKNEST_DATA_DIR=./data       # 应用数据库、上游会话与封面缓存
-BOOKNEST_DOWNLOADS_DIR=./data/downloads  # 可独立指向已有书库或 NAS 目录
-BOOKNEST_PASSWORD=             # 留空则通过首次打开网页向导设置
-ZLIB_PROXY=                    # 可选，例如 http://127.0.0.1:7890
-```
-
-### 3. 启动服务
-```bash
-docker compose -f compose.prod.yaml pull
+```sh
+cp default.env.example .env
+mkdir -p data/downloads
+sudo chown 1001:1001 data data/downloads
 docker compose -f compose.prod.yaml up -d
-docker compose -f compose.prod.yaml ps
 ```
 
----
+在 Docker 主机上打开 <http://127.0.0.1:3000>。如果想用家里的其他设备访问，请[绑定主机的局域网地址](docs/docker.md#局域网访问)。
 
-## 首次使用与网络配置
+## 首次使用
 
-1. **设置访问密码**：在浏览器打开 `http://127.0.0.1:3000`（或您配置的局域网地址），设置 BookNest 私人访问密码。
-2. **网络与代理（如需）**：进入 **设置**，如需代理可在 `ZLIB_PROXY` 填写 `http://...` 或 `socks5://...` 后保存（Windows Docker Desktop 访问宿主机代理请使用 `http://host.docker.internal:<端口>`），然后点击 **检测可用镜像** 验证可达性。
-3. **连接上游账户**：点击 **更新会话 / 导入 Cookie**，推荐使用浏览器导出的 Netscape 格式 `cookies.txt` 导入（也可使用邮箱与密码登录）。
+1. 创建 **BookNest 访问密码**，用它进入你的私人实例。
+2. 在**设置**中连接 **Z-Library 账户**。可以导入 Netscape 格式的 `cookies.txt` 会话，也可以用邮箱和密码登录。
+3. 如果主机需要通过代理连接 Z-Library，在**设置**中填写代理并检测可用镜像。详见[上游连接](docs/docker.md#上游连接)。
 
----
+## 查找书籍与管理下载
 
-## 版本升级与回滚
+- **发现。** 按书名、作者或 ISBN 搜索，再按格式、语言和出版年份筛选。也可以浏览个性推荐、热门图书和上游收藏，或在书架网格与紧凑列表之间切换。
+- **查看详情。** 打开书籍侧栏查看简介、版次和书号，具体字段取决于上游记录。
+- **管理下载。** 查看队列进度、取消进行中的任务，或重试失败的任务。下载页分别提供任务队列、BookNest 已保存文件和上游账户历史。
 
-- **升级**：修改 `.env` 中的 `BOOKNEST_VERSION` 为目标稳定版本号，然后执行：
-  ```bash
-  docker compose -f compose.prod.yaml pull
-  docker compose -f compose.prod.yaml up -d
-  ```
-- **回滚**：将 `BOOKNEST_VERSION` 改回上一稳定标签并重新执行 `docker compose -f compose.prod.yaml up -d` 即可，持久化目录中的数据会完整保留。
+<details>
+<summary>查看书籍详情与下载中心</summary>
 
-更多部署、反向代理 HTTPS 与可选备份说明，请参阅 [docs/docker.md](docs/docker.md)。
+![书籍详情侧栏，展示封面、书目信息和简介](docs/images/book-detail.png)
 
----
+![下载与本地书库页面，包含任务队列、本地文件和上游历史](docs/images/downloads.png)
 
-## 当前功能限制（v0.1.0）
+</details>
 
-- 暂不内置在线电子书阅读器。
-- 仅支持单用户私人访问控制，不提供多用户权限系统。
-- 「我的收藏」当前维护应用内收藏状态，不同步写入 Z-Library 远端收藏夹。
-- 正式预构建镜像当前提供并验证了 `linux/amd64` 平台。
+## 常用配置
 
----
+在 `.env` 中用 `BOOKNEST_DOWNLOADS_DIR` 指定独立的下载目录，也可以指向已经挂载的 NAS 共享目录。「本地文件」显示 BookNest 自己索引的下载文件，目录里已有的书籍不会自动出现在列表中。
+
+BookNest 面向可信私有网络上的单人使用，界面支持简体中文、英文和深浅两种主题。下载后的文件可以在你惯用的阅读器里打开。
+
+## 文档
+
+- [部署与维护](docs/docker.md) · [English deployment guide](docs/docker.en.md)
+- [项目架构](docs/architecture.md) · [界面设计规范](DESIGN.md)
+- [贡献指南](CONTRIBUTING.md) · [报告安全问题](SECURITY.md) · [更新日志](CHANGELOG.md)
 
 ## 许可证与致谢
 
-- BookNest 采用 [MIT License](LICENSE) 开源。
-- 核心底层能力由 [`heartleo/zlib`](https://github.com/heartleo/zlib)（MIT License）提供；完整第三方版权声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+BookNest 采用 [MIT 许可证](LICENSE)。容器发行版包含未经修改的 [heartleo/zlib](https://github.com/heartleo/zlib) 二进制文件，署名见[第三方版权声明](THIRD_PARTY_NOTICES.md)。请将 BookNest 用于你有权访问和下载的电子书。

@@ -1,101 +1,70 @@
-# BookNest
+<h1><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/booknest-wordmark-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/booknest-wordmark-light.svg">
+  <img src="docs/images/booknest-wordmark-light.svg" width="220" height="56" alt="BookNest">
+</picture></h1>
 
-[简体中文](README.md) · [Design System](DESIGN.md) · [Architecture](docs/architecture.md) · [Docker Guide](docs/docker.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+Find ebooks, inspect editions, and manage downloads from a browser. BookNest runs on your own machine and saves books to a folder you choose. It’s an independent, unofficial project that connects to Z-Library through `heartleo/zlib`.
 
-BookNest is a lightweight, self-hosted e-book search and download management web service powered by [`heartleo/zlib`](https://github.com/heartleo/zlib).
+[简体中文](README.md) · [Quick start](#quick-start) · [Releases](https://github.com/mumuer1024/BookNest/releases)
 
-> **Independent Project & Compliance Notice**  
-> - BookNest is an independent open-source project and is **not an official Z-Library client**.  
-> - It is intended solely for personal, lawful use with e-book resources you are authorized to access and download. Users must comply with applicable laws and terms of service.
+## In use
 
----
+![The Discover page with search filters and a shelf of book covers](docs/images/discover-en.png)
 
-## Screenshots
+*Discover in BookNest. The screenshots on this page use sample data.*
 
-![BookNest Discover](docs/images/discover.png)
+## Quick start
 
-![BookNest Downloads](docs/images/downloads.png)
+Use Docker Compose on a Linux x86-64 host (`linux/amd64`). The public image can be pulled anonymously. Download both files from the same [release](https://github.com/mumuer1024/BookNest/releases/tag/v0.1.0) into a new directory:
 
----
+- [compose.prod.yaml](https://github.com/mumuer1024/BookNest/releases/download/v0.1.0/compose.prod.yaml)
+- [default.env.example](https://github.com/mumuer1024/BookNest/releases/download/v0.1.0/default.env.example)
 
-## Features (v0.1.0)
+Run these commands in that directory:
 
-- **Discover & Search**: Search by title, author, or ISBN with format (EPUB / PDF / MOBI / AZW3), language, publication year, exact match, and sort filters; switch between **Shelf Grid** and **Compact List** views.
-- **Book Details & Cover Proxy**: Fetch full bibliographic details (ISBN-10/13, edition, pages, subjects, synopsis) via MCP `get_book`; proxy and cache covers while preserving original aspect ratios, with clean typographic fallbacks.
-- **Downloads & Local Library**: Concurrent queue with real-time SSE progress, cancellation, retries, and duplicate-file handling (`rename`, `skip`, `overwrite`), keeping local tasks and files separate from upstream account history.
-- **Account & Network Settings**: Netscape `cookies.txt` import (recommended) or email/password login, session expiry detection, daily quota display, `ZLIB_PROXY` configuration, and `zlib doctor` mirror checks.
-- **Bilingual & Themes**: Simplified Chinese and English UI, plus Light and Dark themes.
-- **Private Access Gate**: Built-in single-user password authentication (`scrypt` + HttpOnly HMAC cookie), bound to `127.0.0.1` by default.
-
----
-
-## Quick Start with Docker Compose (No Source Clone Required)
-
-For `linux/amd64` hosts (public GHCR images can be pulled **without a GitHub account or PAT**):
-
-### 1. Download Compose Files & Prepare Directories
-```bash
-mkdir -p booknest && cd booknest
-curl -fsSLO https://raw.githubusercontent.com/mumuer1024/BookNest/main/compose.prod.yaml
-curl -fsSL https://raw.githubusercontent.com/mumuer1024/BookNest/main/.env.example -o .env
-
-# Container runs as non-root UID/GID 1001
-mkdir -p ./data/{app,zlib-home/.config/zlib,downloads/.staging,cache/covers}
-chown -R 1001:1001 ./data
-```
-
-### 2. Configure `.env`
-```dotenv
-GHCR_OWNER=mumuer1024
-BOOKNEST_VERSION=0.1.0
-BOOKNEST_BIND_HOST=127.0.0.1   # Set to 0.0.0.0 or a LAN IP for private network access
-BOOKNEST_PORT=3000
-BOOKNEST_DATA_DIR=./data       # App DB, upstream session, and cover cache
-BOOKNEST_DOWNLOADS_DIR=./data/downloads  # Independent e-book downloads directory
-BOOKNEST_PASSWORD=             # Leave blank to set via initial WebUI setup
-ZLIB_PROXY=                    # Optional proxy URL, e.g. http://127.0.0.1:7890
-```
-
-### 3. Start the Service
-```bash
-docker compose -f compose.prod.yaml pull
+```sh
+cp default.env.example .env
+mkdir -p data/downloads
+sudo chown 1001:1001 data data/downloads
 docker compose -f compose.prod.yaml up -d
-docker compose -f compose.prod.yaml ps
 ```
 
----
+Open <http://127.0.0.1:3000> on the Docker host. To use BookNest from another device at home, [bind it to your host’s LAN address](docs/docker.en.md#lan-access).
 
-## First-Time Setup & Proxy Configuration
+## First sign-in
 
-1. Open `http://127.0.0.1:3000` (or your configured LAN address) and create your private BookNest access password.
-2. In **Settings**, configure `ZLIB_PROXY` if your network requires a proxy (use `http://host.docker.internal:<port>` when reaching a host proxy from Windows Docker Desktop), then click **Run doctor check**.
-3. Click **Update session / import cookies** and import a Netscape `cookies.txt` export (recommended) or sign in with your account credentials.
+1. Create a **BookNest access password** to unlock your private instance.
+2. In **Settings**, connect your **Z-Library account** by importing a Netscape-format `cookies.txt` session or signing in with your email and password.
+3. If the host needs a proxy to reach Z-Library, set it in **Settings** and run the connection check. See the [deployment guide](docs/docker.en.md#upstream-connection).
 
----
+## Find books and manage downloads
 
-## Upgrading & Rolling Back
+- **Discover.** Search by title, author, or ISBN. Filter by format, language, and year, or browse recommendations, popular books, and upstream favorites. Switch between a shelf and a compact list.
+- **Inspect.** Open the details panel for the description, edition, and identifiers when the upstream record supplies them.
+- **Download.** Follow the queue, cancel active jobs, and retry failed ones. The Downloads page has separate tabs for jobs, files saved by BookNest, and upstream account history.
 
-- **Upgrade**: Update `BOOKNEST_VERSION` in `.env` to a newer stable tag, then run:
-  ```bash
-  docker compose -f compose.prod.yaml pull
-  docker compose -f compose.prod.yaml up -d
-  ```
-- **Rollback**: Set `BOOKNEST_VERSION` back to the previous verified tag and run `docker compose -f compose.prod.yaml up -d`. Persistent data in `./data` remains intact.
+<details>
+<summary>Book details and Downloads</summary>
 
-See [docs/docker.md](docs/docker.md) for reverse-proxy HTTPS guidance and optional backup/restore commands.
+![A book’s detail panel with its cover, metadata, and description](docs/images/book-detail-en.png)
 
----
+![The Downloads page with tabs for jobs, saved files, and upstream history](docs/images/downloads-en.png)
 
-## Current Limitations (v0.1.0)
+</details>
 
-- No built-in online e-book reader.
-- Single-user private access gate only (no multi-user RBAC).
-- Local "Saved" bookmarks are managed within BookNest and do not sync back to remote Z-Library favorites.
-- Official prebuilt GHCR images currently target `linux/amd64`.
+## Configuration and fit
 
----
+Set `BOOKNEST_DOWNLOADS_DIR` in `.env` to store new downloads in a separate folder or a mounted NAS share. The local-files tab uses BookNest’s own index. Files already in the folder do not appear automatically.
 
-## License & Acknowledgments
+BookNest is designed for one user on a trusted private network. The interface is available in English and Simplified Chinese, with light and dark themes. Open downloaded files in your preferred reading app.
 
-- BookNest is released under the [MIT License](LICENSE).
-- Powered by [`heartleo/zlib`](https://github.com/heartleo/zlib) (MIT License). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for upstream copyright notices.
+## Documentation
+
+- [Deploy and maintain BookNest](docs/docker.en.md) · [中文部署指南](docs/docker.md)
+- [Architecture (Chinese)](docs/architecture.md) · [Interface design](DESIGN.md)
+- [Contributing](CONTRIBUTING.md) · [Report a security issue](SECURITY.md) · [Changelog](CHANGELOG.md)
+
+## License and credits
+
+BookNest uses the [MIT License](LICENSE). The container ships the unmodified [heartleo/zlib](https://github.com/heartleo/zlib) binary. See the [third-party notices](THIRD_PARTY_NOTICES.md) for attribution. Use BookNest with ebooks you’re authorized to access and download.

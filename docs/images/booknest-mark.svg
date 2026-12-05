@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 56 56" role="img" aria-labelledby="title">
+  <title id="title">BookNest</title>
+  <rect width="56" height="56" rx="9" fill="#F7F6F2"/>
+  <g color="#1D4E3E" transform="translate(6 3) scale(.86)"><path d="M14 7h27v37H15a5 5 0 0 0-5 5V12a5 5 0 0 1 4-5Z M10 49a4 4 0 0 1 4-4h27 M14 53h27v-8 M17 8v35" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M26 8h8v17l-4-3-4 3Z" fill="currentColor"/></g>
+</svg>
