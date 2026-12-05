@@ -1,0 +1,25 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in BookNest
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: A clear description of what happened vs. what you expected.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: BookNest & zlib Version
+      placeholder: "e.g. BookNest 0.1.0, zlib v0.0.16"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Remove any cookies, passwords, proxy credentials, or private domains before submitting.
+    validations:
+      required: true

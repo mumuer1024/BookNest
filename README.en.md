@@ -1,43 +1,101 @@
 # BookNest
 
-[简体中文](README.md) · [Design System](DESIGN.md) · [Architecture](docs/architecture.md) · [Docker Guide](docs/docker.md) · [Changelog](CHANGELOG.md)
+[简体中文](README.md) · [Design System](DESIGN.md) · [Architecture](docs/architecture.md) · [Docker Guide](docs/docker.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
-A self-hosted personal e-book search, download, and library management web service built on top of [`heartleo/zlib`](https://github.com/heartleo/zlib).  
-BookNest keeps the upstream binary unmodified behind an isolated MCP + CLI hybrid adapter layer, providing an editorial WebUI and single-container Docker deployment for personal use.
+BookNest is a lightweight, self-hosted e-book search and download management web service powered by [`heartleo/zlib`](https://github.com/heartleo/zlib).
+
+> **Independent Project & Compliance Notice**  
+> - BookNest is an independent open-source project and is **not an official Z-Library client**.  
+> - It is intended solely for personal, lawful use with e-book resources you are authorized to access and download. Users must comply with applicable laws and terms of service.
+
+---
+
+## Screenshots
+
+![BookNest Discover](docs/images/discover.png)
+
+![BookNest Downloads](docs/images/downloads.png)
 
 ---
 
 ## Features (v0.1.0)
 
-- **Discover & Search**: Search by title, author, or ISBN with format, language, publication year, exact match, and sort filters; browse recommended, popular, and saved shelves in **Shelf Grid** or **Compact List** mode.
-- **Book Details & Cover Proxy**: Fetch full bibliographic details (ISBN-10/13, edition, pages, subjects, synopsis) via MCP `get_book`; proxy and cache covers without distorting aspect ratios, falling back cleanly to typographic covers when unavailable.
-- **Downloads & Local Library**: Manage download queues with real-time SSE progress, cancellation, retries, and configurable duplicate-file handling (`rename`, `skip`, `overwrite`), keeping local tasks/files cleanly separated from upstream Z-Library history.
-- **Account & Settings**: Authenticate via Netscape `cookies.txt` import (recommended) or email/password, detect session expiry, view daily quota, configure `ZLIB_PROXY`, and probe reachable mirrors via `zlib doctor --json`.
-- **Bilingual & Themes**: Full Simplified Chinese (default) and English UI, plus Light and Dark themes.
-- **Private Access Control**: Built-in single-user password gate (`scrypt` + HttpOnly HMAC session cookie), bound to `127.0.0.1` by default.
+- **Discover & Search**: Search by title, author, or ISBN with format (EPUB / PDF / MOBI / AZW3), language, publication year, exact match, and sort filters; switch between **Shelf Grid** and **Compact List** views.
+- **Book Details & Cover Proxy**: Fetch full bibliographic details (ISBN-10/13, edition, pages, subjects, synopsis) via MCP `get_book`; proxy and cache covers while preserving original aspect ratios, with clean typographic fallbacks.
+- **Downloads & Local Library**: Concurrent queue with real-time SSE progress, cancellation, retries, and duplicate-file handling (`rename`, `skip`, `overwrite`), keeping local tasks and files separate from upstream account history.
+- **Account & Network Settings**: Netscape `cookies.txt` import (recommended) or email/password login, session expiry detection, daily quota display, `ZLIB_PROXY` configuration, and `zlib doctor` mirror checks.
+- **Bilingual & Themes**: Simplified Chinese and English UI, plus Light and Dark themes.
+- **Private Access Gate**: Built-in single-user password authentication (`scrypt` + HttpOnly HMAC cookie), bound to `127.0.0.1` by default.
 
 ---
 
-## Quick Start (Docker Compose)
+## Quick Start with Docker Compose (No Source Clone Required)
 
+For `linux/amd64` hosts (public GHCR images can be pulled **without a GitHub account or PAT**):
+
+### 1. Download Compose Files & Prepare Directories
 ```bash
-# 1. Copy example configuration
-cp .env.example .env
+mkdir -p booknest && cd booknest
+curl -fsSLO https://raw.githubusercontent.com/mumuer1024/BookNest/main/compose.prod.yaml
+curl -fsSL https://raw.githubusercontent.com/mumuer1024/BookNest/main/.env.example -o .env
 
-# 2. Build and start (listens on http://127.0.0.1:3000 by default)
-docker compose up -d --build
-
-# 3. Check container health
-docker compose ps
+# Container runs as non-root UID/GID 1001
+mkdir -p ./data/{app,zlib-home/.config/zlib,downloads/.staging,cache/covers}
+chown -R 1001:1001 ./data
 ```
 
-Open `http://127.0.0.1:3000`, set your BookNest access password, and connect your Z-Library session in **Settings**.  
-For Linux home-server production deployment, backup, and rollback instructions, see [docs/docker.md](docs/docker.md).
+### 2. Configure `.env`
+```dotenv
+GHCR_OWNER=mumuer1024
+BOOKNEST_VERSION=0.1.0
+BOOKNEST_BIND_HOST=127.0.0.1   # Set to 0.0.0.0 or a LAN IP for private network access
+BOOKNEST_PORT=3000
+BOOKNEST_DATA_DIR=./data       # App DB, upstream session, and cover cache
+BOOKNEST_DOWNLOADS_DIR=./data/downloads  # Independent e-book downloads directory
+BOOKNEST_PASSWORD=             # Leave blank to set via initial WebUI setup
+ZLIB_PROXY=                    # Optional proxy URL, e.g. http://127.0.0.1:7890
+```
+
+### 3. Start the Service
+```bash
+docker compose -f compose.prod.yaml pull
+docker compose -f compose.prod.yaml up -d
+docker compose -f compose.prod.yaml ps
+```
 
 ---
 
-## Stack & Upstream Baseline
+## First-Time Setup & Proxy Configuration
 
-- **Backend**: Node.js 24 + TypeScript + Fastify + SQLite (`node:sqlite`)
-- **Frontend**: React 19 + TypeScript + Vite + Tailwind CSS v4 + Radix UI
-- **Upstream Dependency**: [`heartleo/zlib`](https://github.com/heartleo/zlib) `v0.0.16` (MIT License, pinned in [zlib-version.json](zlib-version.json))
+1. Open `http://127.0.0.1:3000` (or your configured LAN address) and create your private BookNest access password.
+2. In **Settings**, configure `ZLIB_PROXY` if your network requires a proxy (use `http://host.docker.internal:<port>` when reaching a host proxy from Windows Docker Desktop), then click **Run doctor check**.
+3. Click **Update session / import cookies** and import a Netscape `cookies.txt` export (recommended) or sign in with your account credentials.
+
+---
+
+## Upgrading & Rolling Back
+
+- **Upgrade**: Update `BOOKNEST_VERSION` in `.env` to a newer stable tag, then run:
+  ```bash
+  docker compose -f compose.prod.yaml pull
+  docker compose -f compose.prod.yaml up -d
+  ```
+- **Rollback**: Set `BOOKNEST_VERSION` back to the previous verified tag and run `docker compose -f compose.prod.yaml up -d`. Persistent data in `./data` remains intact.
+
+See [docs/docker.md](docs/docker.md) for reverse-proxy HTTPS guidance and optional backup/restore commands.
+
+---
+
+## Current Limitations (v0.1.0)
+
+- No built-in online e-book reader.
+- Single-user private access gate only (no multi-user RBAC).
+- Local "Saved" bookmarks are managed within BookNest and do not sync back to remote Z-Library favorites.
+- Official prebuilt GHCR images currently target `linux/amd64`.
+
+---
+
+## License & Acknowledgments
+
+- BookNest is released under the [MIT License](LICENSE).
+- Powered by [`heartleo/zlib`](https://github.com/heartleo/zlib) (MIT License). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for upstream copyright notices.

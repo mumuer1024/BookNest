@@ -1,0 +1,11 @@
+name: Feature Request
+description: Suggest an improvement or enhancement for BookNest
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Describe the use case and why it fits a personal self-hosted e-book manager.
+    validations:
+      required: true

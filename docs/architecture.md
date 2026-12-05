@@ -1,8 +1,8 @@
 # BookNest 技术架构设计文档
 
-> **版本**：v1.0（Phase 1 审阅定稿）  
+> **版本**：v0.1.0  
 > **上游基线**：[`heartleo/zlib`](https://github.com/heartleo/zlib) `v0.0.16`  
-> **部署目标**：本地开发（Windows 11 + WSL2 + Docker Desktop）→ 生产部署（Kotya / Debian 13 + Docker Compose，需单独授权）
+> **部署目标**：Linux 容器化部署（Docker Compose，如 Debian 13 家庭服务器）
 
 ---
 

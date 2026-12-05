@@ -1,15 +1,17 @@
 services:
   booknest:
-    # 生产环境仅拉取已验证版本的预构建镜像（不执行本地源码构建）
-    image: ghcr.io/${GHCR_OWNER:-your-github-owner}/booknest:${BOOKNEST_VERSION:-v0.1.0}
+    # Pulls the prebuilt stable release image (no local source clone or build required)
+    image: ghcr.io/${GHCR_OWNER:-mumuer1024}/booknest:${BOOKNEST_VERSION:-0.1.0}
     container_name: booknest
     restart: unless-stopped
     ports:
-      # 家庭局域网或私有网络访问可设为 0.0.0.0 或指定内网 IP
+      # Bind to 127.0.0.1 by default (use 0.0.0.0 or a LAN/VPN IP for private network access)
       - "${BOOKNEST_BIND_HOST:-127.0.0.1}:${BOOKNEST_PORT:-3000}:3000"
     volumes:
-      # 宿主机目录需确保 UID/GID 1001 可读写：chown -R 1001:1001 ./data
+      # Persistent application DB, zlib session/config, and cover cache (UID/GID 1001)
       - ${BOOKNEST_DATA_DIR:-./data}:/data
+      # Independent e-book downloads directory (can point to an existing NAS/library folder)
+      - ${BOOKNEST_DOWNLOADS_DIR:-./data/downloads}:/data/downloads
     environment:
       - BOOKNEST_PASSWORD=${BOOKNEST_PASSWORD:-}
       - ZLIB_PROXY=${ZLIB_PROXY:-}

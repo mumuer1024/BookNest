@@ -1,91 +1,88 @@
-# BookNest 容器部署、备份与运维指南
+# BookNest 容器部署与运维指南
 
-## 1. 本地开发 / 验收启动（`compose.yaml`）
+## 1. 无需克隆源码的生产部署（`compose.prod.yaml`）
 
+适用于 Linux 家庭服务器（如 Debian 13）或任意支持 Docker Compose 的 `linux/amd64` 主机：
+
+### 1.1 下载编排文件并准备目录
 ```bash
-cp .env.example .env
-docker compose up -d --build
-docker compose ps
+mkdir -p booknest && cd booknest
+# 下载 compose.prod.yaml 与 .env.example
+curl -fsSLO https://raw.githubusercontent.com/mumuer1024/BookNest/main/compose.prod.yaml
+curl -fsSL https://raw.githubusercontent.com/mumuer1024/BookNest/main/.env.example -o .env
 ```
 
-默认访问地址：`http://127.0.0.1:3000`。  
-若在 Windows Docker Desktop 中通过宿主机代理访问上游，可在 `.env` 或设置页将 `ZLIB_PROXY` 设为 `http://host.docker.internal:<代理端口>`。
-
----
-
-## 2. Linux 家庭服务器生产部署（Debian 13 / `compose.prod.yaml`）
-
-`compose.prod.yaml` 不依赖任何 Windows、WSL 或 Docker Desktop 特有配置，适用于 Kotya 等 Debian 13 家庭服务器：
-
-### 2.1 准备目录与权限
-容器内以非 root 用户 `booknest`（`UID=1001, GID=1001`）运行，宿主机持久化目录需提前授权：
-
+容器内以非 root 用户 `booknest`（`UID=1001, GID=1001`）运行，请确保宿主机挂载目录具备相应读写权限：
 ```bash
-mkdir -p /srv/booknest/data/{app,zlib-home/.config/zlib,downloads/.staging,cache/covers}
-chown -R 1001:1001 /srv/booknest/data
+mkdir -p ./data/{app,zlib-home/.config/zlib,downloads/.staging,cache/covers}
+chown -R 1001:1001 ./data
 ```
 
-### 2.2 配置环境变量（`.env`）与私有镜像拉取
+### 1.2 配置 `.env`
 ```dotenv
-GHCR_OWNER=<your-github-owner>
-BOOKNEST_VERSION=v0.1.0
-# 仅监听内网/私有网络 IP，或保持 127.0.0.1 配合反向代理（Caddy / Nginx）使用
-BOOKNEST_BIND_HOST=0.0.0.0
+GHCR_OWNER=mumuer1024
+BOOKNEST_VERSION=0.1.0
+BOOKNEST_BIND_HOST=127.0.0.1
 BOOKNEST_PORT=3000
-BOOKNEST_DATA_DIR=/srv/booknest/data
-BOOKNEST_PASSWORD=请设置强访问密码
+BOOKNEST_DATA_DIR=./data
+BOOKNEST_DOWNLOADS_DIR=./data/downloads
+BOOKNEST_PASSWORD=
 ZLIB_PROXY=
 ```
 
-`v0.1.0` 正式支持并已验证 `linux/amd64` 平台。若 GHCR 仓库为私有，部署主机需先使用具备 `read:packages` 权限的 PAT 登录：
-```bash
-echo "<YOUR_GHCR_PAT>" | docker login ghcr.io -u <your-github-user> --password-stdin
-```
+- **局域网 / 私有网络访问**：将 `BOOKNEST_BIND_HOST` 设为 `0.0.0.0` 或指定内网 IP；若在公网或不可信网络下通过域名访问，请前置 HTTPS/TLS 反向代理（如 Caddy / Nginx）。
+- **独立书库目录**：可将 `BOOKNEST_DOWNLOADS_DIR` 指向已有 NAS 或书库目录（确保 `UID/GID 1001` 可写）。
 
-### 2.3 启动与状态检查
+### 1.3 拉取镜像并启动
+公开 GHCR 镜像**无需登录 GitHub 账户或配置 PAT** 即可直接拉取：
 ```bash
+docker compose -f compose.prod.yaml pull
 docker compose -f compose.prod.yaml up -d
 docker compose -f compose.prod.yaml ps
 curl -fsS http://127.0.0.1:3000/api/health
 ```
 
-> **安全建议**：若需在家庭局域网之外通过私有网络（如 Tailscale / WireGuard）或反代访问，请前置 HTTPS/TLS 反向代理，避免明文 HTTP 传输密码与会话 Cookie。
+*(若您部署的是私有 Fork 镜像，需先执行 `echo "<PAT>" | docker login ghcr.io -u <user> --password-stdin`。)*
 
 ---
 
-## 3. 数据持久化与备份恢复
+## 2. 本地从源码构建运行（`compose.yaml`）
 
-### 持久化目录结构
-- `data/app/booknest.db`：SQLite 数据库（下载任务、本地文件索引、BookNest 访问密码哈希、应用设置）
-- `data/zlib-home/.config/zlib/`：上游 `zlib` 会话（`session.json`）、`.env`、`config.json`
-- `data/downloads/`：已下载电子书文件
-- `data/cache/covers/`：封面图片缓存（可随时重建）
-
-### 备份步骤
 ```bash
-# 建议先短暂停止容器以确保 SQLite WAL 落盘一致
-docker compose -f compose.prod.yaml stop
-tar -czf booknest-backup-$(date +%F).tar.gz -C /srv/booknest/data app zlib-home downloads
-docker compose -f compose.prod.yaml start
+cp .env.example .env
+docker compose up -d --build
 ```
 
-### 恢复步骤
-```bash
-docker compose -f compose.prod.yaml stop
-tar -xzf booknest-backup-YYYY-MM-DD.tar.gz -C /srv/booknest/data
-chown -R 1001:1001 /srv/booknest/data
-docker compose -f compose.prod.yaml start
-```
+若在 Windows Docker Desktop 中通过宿主机代理访问上游，可在 `.env` 或设置页将 `ZLIB_PROXY` 设为 `http://host.docker.internal:<代理端口>`。
 
 ---
 
-## 4. 版本升级与回滚
+## 3. 版本升级与回滚
 
-上游 `zlib` 版本集中声明于仓库根目录 [zlib-version.json](../zlib-version.json)（当前锁定 `0.0.16`）。
-
-- **升级**：修改 `.env` 中的 `BOOKNEST_VERSION`（如 `v0.1.1`），执行：
+- **升级**：修改 `.env` 中的 `BOOKNEST_VERSION` 为目标稳定版本号，执行：
   ```bash
   docker compose -f compose.prod.yaml pull
   docker compose -f compose.prod.yaml up -d
   ```
-- **回滚**：将 `BOOKNEST_VERSION` 切回上一已验证标签并重新执行 `docker compose -f compose.prod.yaml up -d`。`/data` 卷中的会话与电子书文件保持兼容保留，生产实例不会自动升级。
+- **回滚**：将 `BOOKNEST_VERSION` 改回上一已验证版本标签并重新执行 `docker compose -f compose.prod.yaml up -d`。持久化目录中的会话、数据库与电子书文件保持兼容保留。
+
+---
+
+## 4. 数据备份与恢复（可选维护）
+
+- `data/app/booknest.db`：SQLite 数据库（下载任务、本地文件索引、访问密码哈希、应用设置）
+- `data/zlib-home/.config/zlib/`：上游 `zlib` 会话（`session.json`）、`.env`、`config.json`
+- `BOOKNEST_DOWNLOADS_DIR`：已下载电子书文件
+
+```bash
+# 备份（建议短暂停止容器以确保 SQLite WAL 一致性）
+docker compose -f compose.prod.yaml stop
+tar -czf booknest-backup-$(date +%F).tar.gz -C ./data app zlib-home downloads
+docker compose -f compose.prod.yaml start
+
+# 恢复
+docker compose -f compose.prod.yaml stop
+tar -xzf booknest-backup-YYYY-MM-DD.tar.gz -C ./data
+chown -R 1001:1001 ./data
+docker compose -f compose.prod.yaml start
+```
