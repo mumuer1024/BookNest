@@ -1,0 +1,19 @@
+services:
+  booknest:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: booknest:local
+    container_name: booknest
+    restart: unless-stopped
+    ports:
+      - "${BOOKNEST_BIND_HOST:-127.0.0.1}:${BOOKNEST_PORT:-3000}:3000"
+    volumes:
+      - ./data:/data
+    environment:
+      - BOOKNEST_PASSWORD=${BOOKNEST_PASSWORD:-}
+      - ZLIB_PROXY=${ZLIB_PROXY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    init: false
+    stop_grace_period: 10s

@@ -1,0 +1,102 @@
+name: Upstream zlib Release Check
+
+on:
+  schedule:
+    - cron: "0 3 * * 1" # Weekly on Monday 03:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Fetch and validate latest heartleo/zlib release
+        id: upstream
+        run: |
+          curl -fsSL https://api.github.com/repos/heartleo/zlib/releases/latest -o /tmp/release.json
+          node -e '
+            const fs = require("fs");
+            const current = JSON.parse(fs.readFileSync("zlib-version.json", "utf8")).version;
+            const rel = JSON.parse(fs.readFileSync("/tmp/release.json", "utf8"));
+            const rawTag = String(rel.tag_name || "").trim();
+            const candidate = rawTag.replace(/^v/, "");
+            if (!/^\d+\.\d+\.\d+$/.test(candidate)) {
+              throw new Error("Invalid candidate semver tag: " + rawTag);
+            }
+            const parse = (v) => v.split(".").map(Number);
+            const [cMaj, cMin, cPat] = parse(current);
+            const [nMaj, nMin, nPat] = parse(candidate);
+            const isNewer =
+              nMaj > cMaj ||
+              (nMaj === cMaj && nMin > cMin) ||
+              (nMaj === cMaj && nMin === cMin && nPat > cPat);
+            const out = process.env.GITHUB_OUTPUT;
+            fs.appendFileSync(out, `current=${current}\n`);
+            fs.appendFileSync(out, `latest=${candidate}\n`);
+            fs.appendFileSync(out, `changed=${isNewer ? "true" : "false"}\n`);
+          '
+
+      - name: Download candidate binary and update zlib-version.json
+        if: steps.upstream.outputs.changed == 'true'
+        env:
+          CANDIDATE_VERSION: ${{ steps.upstream.outputs.latest }}
+        run: |
+          mkdir -p .tools
+          TARBALL="zlib_${CANDIDATE_VERSION}_linux_x86_64.tar.gz"
+          curl -fsSL "https://github.com/heartleo/zlib/releases/download/v${CANDIDATE_VERSION}/${TARBALL}" -o "/tmp/${TARBALL}"
+          curl -fsSL "https://github.com/heartleo/zlib/releases/download/v${CANDIDATE_VERSION}/checksums.txt" -o /tmp/checksums.txt
+          (cd /tmp && grep " ${TARBALL}\$" checksums.txt | sha256sum -c -)
+          tar -xzf "/tmp/${TARBALL}" -C .tools zlib
+          chmod +x .tools/zlib
+          node -e '
+            const fs = require("fs");
+            const cfg = JSON.parse(fs.readFileSync("zlib-version.json", "utf8"));
+            cfg.version = process.env.CANDIDATE_VERSION;
+            fs.writeFileSync("zlib-version.json", JSON.stringify(cfg, null, 2) + "\n");
+          '
+
+      - name: Build web with candidate
+        if: steps.upstream.outputs.changed == 'true'
+        working-directory: web
+        run: npm ci && npm run build
+
+      - name: Build and test server against candidate binary
+        if: steps.upstream.outputs.changed == 'true'
+        working-directory: server
+        env:
+          BOOKNEST_REQUIRE_ZLIB: "1"
+        run: npm ci && npm run build && npm test
+
+      - name: Verify Docker image build with candidate
+        if: steps.upstream.outputs.changed == 'true'
+        run: docker build -t booknest:upstream-check .
+
+      - name: Open dependency update PR
+        if: steps.upstream.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          commit-message: "chore(deps): bump upstream zlib to v${{ steps.upstream.outputs.latest }}"
+          branch: "deps/zlib-v${{ steps.upstream.outputs.latest }}"
+          title: "chore(deps): update upstream zlib to v${{ steps.upstream.outputs.latest }}"
+          body: |
+            Automated check detected a newer upstream release of `heartleo/zlib`:
+            - Previous: `v${{ steps.upstream.outputs.current }}`
+            - Candidate: `v${{ steps.upstream.outputs.latest }}`
+
+            All verification steps ran inside this workflow before opening the PR:
+            - SHA256 checksum verification (`checksums.txt`)
+            - Frontend production build (`web`)
+            - Backend build & contract tests (`server`, `BOOKNEST_REQUIRE_ZLIB=1`)
+            - Docker multi-stage image build
+
+            Note: PRs created with `GITHUB_TOKEN` do not trigger `pull_request` workflows automatically; review and merge manually. Production instances are never auto-upgraded.
+          delete-branch: true

@@ -1,0 +1,16 @@
+services:
+  booknest:
+    # 生产环境仅拉取已验证版本的预构建镜像（不执行本地源码构建）
+    image: ghcr.io/${GHCR_OWNER:-your-github-owner}/booknest:${BOOKNEST_VERSION:-v0.1.0}
+    container_name: booknest
+    restart: unless-stopped
+    ports:
+      # 家庭局域网或私有网络访问可设为 0.0.0.0 或指定内网 IP
+      - "${BOOKNEST_BIND_HOST:-127.0.0.1}:${BOOKNEST_PORT:-3000}:3000"
+    volumes:
+      # 宿主机目录需确保 UID/GID 1001 可读写：chown -R 1001:1001 ./data
+      - ${BOOKNEST_DATA_DIR:-./data}:/data
+    environment:
+      - BOOKNEST_PASSWORD=${BOOKNEST_PASSWORD:-}
+      - ZLIB_PROXY=${ZLIB_PROXY:-}
+    stop_grace_period: 10s
