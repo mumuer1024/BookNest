@@ -21,29 +21,12 @@ jobs:
 
       - name: Fetch and validate latest heartleo/zlib release
         id: upstream
-        run: |
-          curl -fsSL https://api.github.com/repos/heartleo/zlib/releases/latest -o /tmp/release.json
-          node -e '
-            const fs = require("fs");
-            const current = JSON.parse(fs.readFileSync("zlib-version.json", "utf8")).version;
-            const rel = JSON.parse(fs.readFileSync("/tmp/release.json", "utf8"));
-            const rawTag = String(rel.tag_name || "").trim();
-            const candidate = rawTag.replace(/^v/, "");
-            if (!/^\d+\.\d+\.\d+$/.test(candidate)) {
-              throw new Error("Invalid candidate semver tag: " + rawTag);
-            }
-            const parse = (v) => v.split(".").map(Number);
-            const [cMaj, cMin, cPat] = parse(current);
-            const [nMaj, nMin, nPat] = parse(candidate);
-            const isNewer =
-              nMaj > cMaj ||
-              (nMaj === cMaj && nMin > cMin) ||
-              (nMaj === cMaj && nMin === cMin && nPat > cPat);
-            const out = process.env.GITHUB_OUTPUT;
-            fs.appendFileSync(out, `current=${current}\n`);
-            fs.appendFileSync(out, `latest=${candidate}\n`);
-            fs.appendFileSync(out, `changed=${isNewer ? "true" : "false"}\n`);
-          '
+        env:
+          # Authenticate api.github.com. Shared runner IPs otherwise share a
+          # 60/hour unauthenticated limit that answers 403. The script falls
+          # back to the public releases redirect when that call is rejected.
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/fetch-latest-zlib-release.sh
 
       - name: Download candidate binary and update zlib-version.json
         if: steps.upstream.outputs.changed == 'true'
